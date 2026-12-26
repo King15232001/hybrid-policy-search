@@ -55,11 +55,7 @@ async function run(fn) {
     showError(e);
   } finally {
     busy = false;
-    $("mode").textContent = hosted
-      ? "Local service"
-      : persistent
-        ? "Extractive search"
-        : "Session only";
+    $("mode").textContent = hosted ? "Local service" : persistent ? "Extractive search" : "Session only";
   }
 }
 function openSource(id) {
@@ -97,52 +93,64 @@ function openSource(id) {
 }
 function ref(id) {
   return (
-    '<button class="link" data-doc="' +
-    id +
-    '">' +
-    id +
-    " · " +
-    esc(desk.get(id).title) +
-    "</button>"
+    '<button class="link" data-doc="' + id + '">' + id + " · " + esc(desk.get(id).title) + "</button>"
   );
 }
 document.addEventListener("click", (e) => {
   const doc = e.target.closest("[data-doc]");
   if (doc) openSource(doc.dataset.doc);
 });
-function library() {
-  const examples = [
-    "Seat vs hostel deposit",
-    "I paid twice",
-    "Pending final results",
-    "Upload file size",
-    "What is the deposit?",
-  ];
-  $("main").innerHTML =
-    '<form id="lookup" class="search"><div class="row"><input aria-label="Policy question" required maxlength="600" id="question" value="' +
-    esc(lastQuery) +
-    '"><button class="primary">Search →</button></div><div class="tools"><small>Try</small>' +
-    examples
-      .map(
-        (q, i) => '<button type="button" class="minor" data-sample="' + i + '">' + q + "</button>",
-      )
-      .join("") +
-    '</div></form><div class="grid" id="response"></div>' +
-    '<details><summary>Browse all four handbooks</summary><div class="tools">' +
-    index.docs
-      .filter((d, i) => index.docs.findIndex((e) => e.book === d.book) === i)
-      .map((d) => '<button class="minor" data-doc="' + d.id + '">' + esc(d.book) + "</button>")
-      .join("") +
-    "</div></details>";
-  $("lookup").onsubmit = (e) => {
-    e.preventDefault();
-    findPolicy($("question").value);
-  };
-  document
-    .querySelectorAll("[data-sample]")
-    .forEach((b) => (b.onclick = () => findPolicy(examples[b.dataset.sample])));
-  if (answer) displayAnswer();
+
+const examples = [
+  "Seat vs hostel deposit",
+  "I paid twice",
+  "Pending final results",
+  "Upload file size",
+  "What is the deposit?",
+];
+
+let pins = [];
+try {
+  pins = JSON.parse(localStorage.getItem("kesar-pins") || "[]").filter((id) =>
+    index.docs.some((d) => d.id === id),
+  );
+} catch {}
+function saved() {
+  $("modal").innerHTML =
+    `<div class="between"><h2>Saved sections</h2><button onclick="$('modal').close()">Close</button></div>` +
+    (pins.length
+      ? pins
+          .map(
+            (id) =>
+              `<div class="divider">${ref(id)}<p class="block">${esc(desk.get(id).body)}</p><button onclick="togglePin('${id}');saved()">Remove</button></div>`,
+          )
+          .join("")
+      : '<p class="block">Use the bookmark beside a ranked passage to keep it here.</p>');
+  $("modal").showModal();
 }
+function togglePin(id) {
+  pins = pins.includes(id) ? pins.filter((k) => k !== id) : [id, ...pins];
+  try {
+    localStorage.setItem("kesar-pins", JSON.stringify(pins));
+  } catch {
+    showError("Bookmarks are available for this session only.");
+  }
+  displayAnswer();
+}
+$("quick").innerHTML = examples
+  .map((q, i) => `<button onclick="findPolicy(examples[${i}])">${esc(q)}</button>`)
+  .join("");
+$("books").innerHTML = index.docs
+  .filter((d, i) => index.docs.findIndex((v) => v.book === d.book) === i)
+  .map(
+    (d) =>
+      `<button class="book" data-doc="${d.id}"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><rect width="8" height="18" x="3" y="3" rx="1" /> <path d="M7 3v18" /> <path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" /> </svg> <span>${esc(d.book)}<small>${index.docs.filter((k) => k.book === d.book).length} sections</small></span></button>`,
+  )
+  .join("");
+$("lookup").onsubmit = (e) => {
+  e.preventDefault();
+  findPolicy($("question").value);
+};
 function findPolicy(q) {
   run(async () => {
     if (!q.trim()) throw Error("Enter a question.");
@@ -153,68 +161,35 @@ function findPolicy(q) {
     displayAnswer();
   });
 }
+
 function displayAnswer() {
   const a = answer;
+  $("count").textContent = pins.length;
   $("response").innerHTML =
-    '<article><div class="spread"><span class="eyebrow">' +
-    (a.reason ? "Clarification" : "Policy answer") +
-    '</span><span class="badge">' +
-    esc(a.mode || "No answer issued") +
-    '</span></div><p class="result">' +
-    esc(a.answer) +
-    "</p>" +
-    a.cites
-      .map((id) => {
-        let d = desk.get(id);
-        return (
-          '<div class="divider">' +
-          ref(id) +
-          '<p class="sub block">' +
-          esc(d.book) +
-          " &nbsp; / &nbsp; " +
-          esc(d.owner) +
-          " &nbsp; / &nbsp; " +
-          esc(d.date) +
-          "</p></div>"
-        );
-      })
-      .join("") +
-    '<details class="divider"><summary>How was this selected?</summary><p>BM25 and a 12-dimensional latent semantic index rank the passages separately. Reciprocal rank fusion combines the lists. Title matches and term coverage refine the order. Scores compare passages for this question only.</p><p>The offline view quotes handbook sections. Local model drafts require staff verification.</p></details></article>' +
-    '<article><div class="spread"><h2>Evidence</h2><small>Ranked passages</small></div><p class="sub block">Select a passage to read the full handbook.</p><div class="block">' +
-    a.results
+    `<article class="box"><div class="between"><span class="eyebrow">${a.reason ? "Clarification" : "Policy answer"}</span><span class="tag badge">${esc(a.mode || "More detail needed")}</span></div>
+ <p class="result">${esc(a.answer)}</p>
+ ${a.cites
+   .map((id) => {
+     const d = desk.get(id);
+     return `<div class="divider"><div class="flex"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M10 2v7.751a.25.25 0 0 0 .407.195l2.28-1.834a.5.5 0 0 1 .627 0l2.28 1.834A.25.25 0 0 0 16 9.751V2" /> <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /> </svg> ${ref(id)}</div><small>${esc(d.book)} &nbsp; / &nbsp; ${esc(d.owner)} &nbsp; / &nbsp; ${esc(d.date)}</small></div>`;
+   })
+   .join("")}
+ <details><summary>How was this selected?</summary><p>BM25 ranks keyword matches and a 12-dimensional semantic index ranks related passages. Reciprocal rank fusion combines both lists. Title matches and term coverage refine the order. Compare scores within this question only.</p><p>The browser quotes sections directly. Local model drafts need staff verification.</p></details></article>
+ <article class="box"><div class="between"><h2>Evidence</h2><select aria-label="Compare scores" onchange="rank(this.value)"><option value="score">Hybrid</option><option value="bm">BM25</option><option value="dense">Semantic</option></select></div><small>Compare scores within the retrieved passages.</small><div id="matches"></div></article>`;
+  rank("score");
+}
+function rank(field) {
+  const matches = [...answer.results].sort((a, b) => b[field] - a[field]);
+  $("matches").innerHTML =
+    matches
       .map(
         (r) =>
-          '<button class="evidence" data-doc="' +
-          r.id +
-          '"><span class="spread"><strong>' +
-          r.id +
-          " · " +
-          esc(desk.get(r.id).title) +
-          "</strong><b>" +
-          r.score.toFixed(2) +
-          '</b></span><div class="track"><div style="width:' +
-          (100 * r.score) / a.results[0].score +
-          '%"></div></div><small>BM25 ' +
-          r.bm.toFixed(2) +
-          " &nbsp; / &nbsp; Vector cosine " +
-          r.dense.toFixed(2) +
-          " &nbsp; / &nbsp; " +
-          r.hits +
-          " terms</small></button>",
+          `<div class="rank flex"><button class="evidence" data-doc="${r.id}"><div class="spread"><strong>${r.id} · ${esc(desk.get(r.id).title)}</strong><span class="score">${r[field].toFixed(2)}</span></div><div class="track"><div style="width:${(100 * Math.max(0, r[field])) / Math.max(matches[0][field], 0.0001)}%"></div></div><small>BM25 ${r.bm.toFixed(2)} &nbsp; / &nbsp; Cosine ${r.dense.toFixed(2)} &nbsp; / &nbsp; ${r.hits} terms</small></button><button class="bare pin ${pins.includes(r.id) ? "pinned" : ""}" aria-label="Bookmark ${r.id}" aria-pressed="${pins.includes(r.id)}" onclick="togglePin('${r.id}')"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" /> </svg></button></div>`,
       )
-      .join("") +
-    (a.results.length ? "" : "No matching terms.") +
-    "</div></article>";
+      .join("") || '<p class="block">No matching terms.</p>';
 }
-
 run(async () => {
   if (hosted) await exec("state");
-  const intro = [
-    "Reference desk",
-    "Find a policy",
-    "Search 19 sections across four handbooks and check the evidence.",
-  ];
-  ["kicker", "heading", "intro"].forEach((k, i) => ($(k).textContent = intro[i]));
   answer = await desk.ask(lastQuery);
-  library();
+  displayAnswer();
 });

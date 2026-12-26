@@ -10,7 +10,7 @@ The four handbooks in policies/ are fictional. Each heading defines one passage.
 
 ## Run and evaluate
 
-- Open index.html to use the extractive browser version. Click a ranked source to see the surrounding handbook.
+- Open index.html to use the extractive browser version. Click a ranked source to see the surrounding handbook. Bookmark a section to keep it in this browser. The score selector reorders the returned passages only and leaves the cited answer unchanged.
 - To change the documents, install `python -m pip install -r requirements.txt` and run `python build.py`. Preserve the IDs used for deposit comparisons. The compact index assumes at least 12 sections.
 - For local generation use Node 20+, start Ollama with qwen2.5:0.5b installed and run `node server.cjs`. Open http://127.0.0.1:8791/ and submit a question. The default example is an extract. The small model must reproduce a cited passage or sentence. On failure, the original source text is shown.
 - Run `node tests.cjs` and `node evaluate.cjs`. On the development set, the first result was correct for 20 questions and the app withheld answers on seven ambiguous or unsupported questions. These examples informed tuning. New wording and conflicting policy revisions still need evaluation.
@@ -18,3 +18,5 @@ The four handbooks in policies/ are fictional. Each heading defines one passage.
 ## Browser check
 
 In this folder, run `npm install --no-save --package-lock=false playwright` and `node browser-check.cjs` with Google Chrome installed. Supply the published URL as an argument to test it instead of the local file.
+
+Font and icon licences are in [THIRD_PARTY.txt](THIRD_PARTY.txt).
